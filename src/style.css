@@ -1,0 +1,8 @@
+@import "tailwindcss";
+body{background:#090909;color:#F5F1EA;font-family:Manrope,sans-serif}
+h1,h2{font-family:'Cormorant Garamond',serif}
+.in{animation:in .35s ease both}@keyframes in{from{opacity:0;transform:translateY(8px)}}
+.f{width:100%;background:#151515;border:1px solid #333;border-radius:8px;padding:12px}
+.b{border:1px solid #A77A3C;border-radius:8px;padding:10px 14px;min-height:44px}
+.b:active,.card:active{transform:scale(.97)}
+@media(prefers-reduced-motion:reduce){*{animation:none!important}}

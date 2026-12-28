@@ -1,0 +1,65 @@
+import {FormEvent,useEffect,useState} from 'react'
+import {db,load,Cat,Row} from './db'
+export default function Admin(){
+  const[ok,setOk]=useState(false);const[d,setD]=useState<Awaited<ReturnType<typeof load>>>()
+  const[open,setOpen]=useState('');const[msg,setMsg]=useState('')
+  const refresh=()=>load().then(setD,e=>setMsg(e.message))
+  const check=async()=>{const{data}=await db.rpc('is_admin');setOk(!!data);if(data)refresh();return!!data}
+  useEffect(() => {
+  void check()
+}, [])
+  async function login(e:FormEvent<HTMLFormElement>){
+    e.preventDefault();const f=new FormData(e.currentTarget)
+    const{error}=await db.auth.signInWithPassword({email:String(f.get('e')),password:String(f.get('p'))})
+    if(error)setMsg('Неверная почта или пароль');else if(!await check())setMsg('У этого аккаунта нет прав администратора')
+  }
+  async function run(q:PromiseLike<{error:{message:string}|null}>){const{error}=await q;setMsg(error?'Не сохранено: '+error.message:'Сохранено');await refresh()}
+  async function move(t:string,list:Row[],i:number,s:number){
+    const a=[...list];if(!a[i+s])return;[a[i],a[i+s]]=[a[i+s],a[i]]
+    for(const[n,r]of a.entries()){const{error}=await db.from(t).update({sort:n}).eq('id',r.id);if(error){setMsg(error.message);break}}
+    refresh()
+  }
+  if(!ok)return <form onSubmit={login} className="mx-auto grid max-w-sm gap-3 p-6"><h1 className="text-3xl">Вход для администратора</h1>
+    <input name="e" type="email" required placeholder="Почта" className="f"/><input name="p" type="password" required placeholder="Пароль" className="f"/><button className="b">Войти</button><p>{msg}</p></form>
+  if(!d)return <p className="p-6">{msg||'Загрузка…'}</p>
+  function item({t,r,list,i,extra,k}:{k:string;t:'categories'|'products';r?:Row;list:Row[];i:number;extra?:object}){
+    async function save(e:FormEvent<HTMLFormElement>){
+      e.preventDefault();const form=e.currentTarget,f=new FormData(form),btn=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;btn.disabled=true
+      const v:Record<string,unknown>={name:f.get('name'),hidden:f.has('hidden')}
+      if(t==='categories')v.note=f.get('note')||null
+      else Object.assign(v,{description:f.get('description')||null,volume:f.get('volume')||null,price:f.get('price')?Number(f.get('price')):null})
+      const file=f.get('file') as File
+      if(file.size){
+        const path=`${d!.venue.id}/${crypto.randomUUID()}.${file.name.split('.').pop()}`
+        const up=await db.storage.from('menu').upload(path,file)
+        if(up.error){btn.disabled=false;return setMsg('Фото не загрузилось: '+up.error.message)}
+        v.image=db.storage.from('menu').getPublicUrl(path).data.publicUrl
+        await db.from('images').insert({venue_id:d!.venue.id,path,url:v.image})
+      }
+      await run(r?db.from(t).update(v).eq('id',r.id):db.from(t).insert({...v,...extra,sort:list.length}))
+      btn.disabled=false
+    }
+    return <details key={k} className="rounded-lg bg-[#1C1C1C] p-3"><summary className="py-2">{r?r.name+(r.hidden?' (скрыто)':''):t==='products'?'+ Добавить блюдо':'+ Добавить категорию'}</summary>
+      <form onSubmit={save} className="grid gap-2">
+        <input name="name" required defaultValue={r?.name} placeholder="Название" className="f"/>
+        {t==='categories'?<textarea name="note" defaultValue={r?.note??''} placeholder="Пояснение в разделе" className="f"/>:<>
+          <textarea name="description" defaultValue={r?.description??''} placeholder="Описание, вкусы" className="f"/>
+          <input name="volume" defaultValue={r?.volume??''} placeholder="Объём или вес" className="f"/>
+          <input name="price" type="number" min="0" defaultValue={r?.price??''} placeholder="Цена, ₽" className="f"/></>}
+        <label>Фото <input name="file" type="file" accept="image/*" className="f"/></label>
+        <label><input name="hidden" type="checkbox" defaultChecked={r?.hidden}/> Скрыть из меню</label>
+        <button className="b disabled:opacity-40">Сохранить</button>
+        {r&&<div className="flex flex-wrap gap-2"><button type="button" className="b" onClick={()=>move(t,list,i,-1)}>Выше</button><button type="button" className="b" onClick={()=>move(t,list,i,1)}>Ниже</button>
+          <button type="button" className="b" onClick={()=>confirm(`Удалить «${r.name}»${t==='categories'?' вместе с блюдами':''}?`)&&run(db.from(t).delete().eq('id',r.id))}>Удалить</button></div>}
+      </form></details>
+  }
+  const cat:Cat|undefined=d.cats.find(c=>c.id===open)
+  const list:Row[]=cat?cat.products:d.cats
+  return <main className="mx-auto grid max-w-xl gap-3 p-4">
+    <div className="flex justify-between"><a href="#/" className="b">Открыть меню</a><button className="b" onClick={async()=>{await db.auth.signOut();setOk(false)}}>Выйти</button></div>
+    <p role="status" className="text-[#A77A3C]">{msg}</p>
+    <select className="f" value={open} onChange={e=>setOpen(e.target.value)}><option value="">Все категории</option>{d.cats.map(c=><option key={c.id} value={c.id}>Блюда: {c.name}</option>)}</select>
+    {list.map((r,i)=>item({k:r.id,t:cat?'products':'categories',r,list,i}))}
+    {item({k:'new'+open+list.length,t:cat?'products':'categories',list,i:0,extra:cat?{category_id:cat.id}:{venue_id:d.venue.id}})}
+  </main>
+}
