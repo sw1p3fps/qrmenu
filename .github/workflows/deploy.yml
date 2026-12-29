@@ -24,8 +24,8 @@ jobs:
           VITE_SUPABASE_ORIGIN: ${{ secrets.VITE_SUPABASE_ORIGIN }}
           VITE_SUPABASE_ANON_KEY: ${{ secrets.VITE_SUPABASE_ANON_KEY }}
           VITE_VENUE: ${{ secrets.VITE_VENUE }}
-      - uses: actions/configure-pages@v4
+      - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:
           path: ./dist
-      - uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v5
