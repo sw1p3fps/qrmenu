@@ -1,66 +1,66 @@
-export const config = {
-  runtime: 'edge',
-};
-
 const SUPABASE_URL = 'https://rbkmrrljmhpbtzinwjyo.supabase.co';
 
-export default async function handler(request) {
-  const url = new URL(request.url);
-  const origin = request.headers.get('origin') || '*';
+export default async function handler(req, res) {
+  const origin = req.headers.origin || '*';
 
-  const corsHeaders = {
-    'Access-Control-Allow-Origin': origin,
-    'Access-Control-Allow-Methods': 'GET, POST, PUT, PATCH, DELETE, OPTIONS',
-    'Access-Control-Allow-Headers': 'apikey, authorization, content-type, x-client-info, x-supabase-api-version, prefer, range, accept-profile, content-profile',
-    'Access-Control-Expose-Headers': 'content-range, x-total-count',
-    'Access-Control-Max-Age': '86400',
-  };
+  res.setHeader('Access-Control-Allow-Origin', origin);
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, PUT, PATCH, DELETE, OPTIONS');
+  res.setHeader(
+    'Access-Control-Allow-Headers',
+    'apikey, authorization, content-type, x-client-info, x-supabase-api-version, prefer, range, accept-profile, content-profile'
+  );
+  res.setHeader('Access-Control-Expose-Headers', 'content-range, x-total-count');
+  res.setHeader('Access-Control-Max-Age', '86400');
 
-  if (request.method === 'OPTIONS') {
-    return new Response(null, { status: 204, headers: corsHeaders });
+  if (req.method === 'OPTIONS') {
+    return res.status(204).end();
   }
 
   const targetUrl = new URL(SUPABASE_URL);
-  targetUrl.pathname = url.pathname;
-  targetUrl.search = url.search;
+  const incomingUrl = new URL(req.url, `http://${req.headers.host}`);
+  targetUrl.pathname = incomingUrl.pathname;
+  targetUrl.search = incomingUrl.search;
 
-  const headers = new Headers(request.headers);
-  headers.delete('host');
-  headers.delete('x-forwarded-host');
-  headers.delete('x-forwarded-proto');
-  headers.delete('x-vercel-id');
+  const headers = { ...req.headers };
+  delete headers.host;
+  delete headers['x-forwarded-host'];
+  delete headers['x-forwarded-proto'];
+  delete headers['x-vercel-id'];
+  delete headers['content-length'];
 
   try {
+    let body = undefined;
+    if (req.method !== 'GET' && req.method !== 'HEAD') {
+      const chunks = [];
+      for await (const chunk of req) {
+        chunks.push(chunk);
+      }
+      if (chunks.length > 0) {
+        body = Buffer.concat(chunks);
+      }
+    }
+
     const response = await fetch(targetUrl.toString(), {
-      method: request.method,
+      method: req.method,
       headers,
-      body: request.method !== 'GET' && request.method !== 'HEAD' ? request.body : undefined,
+      body,
       redirect: 'follow',
     });
 
-    const responseHeaders = new Headers(response.headers);
-    Object.entries(corsHeaders).forEach(([key, value]) => {
-      responseHeaders.set(key, value);
+    res.status(response.status);
+    response.headers.forEach((value, key) => {
+      const lower = key.toLowerCase();
+      if (!['content-encoding', 'transfer-encoding', 'connection'].includes(lower)) {
+        res.setHeader(key, value);
+      }
     });
 
-    return new Response(response.body, {
-      status: response.status,
-      statusText: response.statusText,
-      headers: responseHeaders,
-    });
+    const buffer = Buffer.from(await response.arrayBuffer());
+    return res.send(buffer);
   } catch (err) {
-    return new Response(
-      JSON.stringify({
-        error: 'Upstream Supabase request failed',
-        details: err instanceof Error ? err.message : String(err),
-      }),
-      {
-        status: 502,
-        headers: {
-          'Content-Type': 'application/json',
-          ...corsHeaders,
-        },
-      }
-    );
+    return res.status(502).json({
+      error: 'Upstream Supabase request failed',
+      details: err instanceof Error ? err.message : String(err),
+    });
   }
 }
