@@ -12,44 +12,52 @@ const DIRECT_SUPABASE_ORIGIN = new URL(DIRECT_SUPABASE_URL).origin
 // Сохраняет тот же localStorage-ключ авторизации, что использовался до прокси.
 const AUTH_STORAGE_KEY = `sb-${new URL(DIRECT_SUPABASE_ORIGIN).hostname.split('.')[0]}-auth-token`
 
-// Ограничение времени: обычные запросы — 15 секунд, Storage — 60 секунд.
-// GET/HEAD автоматически повторяются один раз при сетевом сбое или тайм-ауте.
+async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Response> {
+  const controller = new AbortController()
+  const abortFromCaller = () => controller.abort(request.signal.reason)
+  if (request.signal.aborted) abortFromCaller()
+  else request.signal.addEventListener('abort', abortFromCaller, { once: true })
+
+  const timer = setTimeout(
+    () => controller.abort(new DOMException('Время ожидания запроса истекло', 'TimeoutError')),
+    timeoutMs,
+  )
+
+  try {
+    const response = await fetch(new Request(request, { signal: controller.signal }))
+    const method = request.method.toUpperCase()
+    const body = method === 'HEAD' || [204, 205, 304].includes(response.status)
+      ? null
+      : await response.arrayBuffer()
+
+    return new Response(body, {
+      status: response.status,
+      statusText: response.statusText,
+      headers: response.headers,
+    })
+  } finally {
+    clearTimeout(timer)
+    request.signal.removeEventListener('abort', abortFromCaller)
+  }
+}
+
 async function safeFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const original = new Request(input, init)
-  const method = original.method.toUpperCase()
-  const canRetry = method === 'GET' || method === 'HEAD'
+  const backup = original.clone()
   const pathname = new URL(original.url).pathname
   const timeoutMs = pathname.startsWith('/storage/v1/') ? 60_000 : 15_000
 
-  for (let attempt = 0; ; attempt++) {
-    const controller = new AbortController()
-    const abortFromCaller = () => controller.abort(original.signal.reason)
-    if (original.signal.aborted) abortFromCaller()
-    else original.signal.addEventListener('abort', abortFromCaller, { once: true })
+  try {
+    return await fetchWithTimeout(original, pathname.startsWith('/storage/v1/') ? 60_000 : 5_000)
+  } catch (proxyError) {
+    if (backup.signal.aborted) throw proxyError
 
-    const timer = setTimeout(
-      () => controller.abort(new DOMException('Время ожидания запроса истекло', 'TimeoutError')),
-      timeoutMs,
-    )
+    const directUrl = new URL(backup.url)
+    const directOrigin = new URL(DIRECT_SUPABASE_ORIGIN)
+    directUrl.protocol = directOrigin.protocol
+    directUrl.host = directOrigin.host
 
-    try {
-      const response = await fetch(new Request(original, { signal: controller.signal }))
-      // Читаем тело под тем же тайм-аутом, чтобы соединение не зависало после заголовков.
-      const body = method === 'HEAD' || [204, 205, 304].includes(response.status)
-        ? null
-        : await response.arrayBuffer()
-
-      return new Response(body, {
-        status: response.status,
-        statusText: response.statusText,
-        headers: response.headers,
-      })
-    } catch (error) {
-      if (original.signal.aborted || !canRetry || attempt >= 1) throw error
-    } finally {
-      clearTimeout(timer)
-      original.signal.removeEventListener('abort', abortFromCaller)
-    }
+    return await fetchWithTimeout(new Request(directUrl.toString(), backup), timeoutMs)
   }
 }
 
