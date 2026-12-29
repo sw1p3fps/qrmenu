@@ -3,32 +3,38 @@ import {db,load,Cat,Row} from './db'
 export default function Admin(){
   const[ok,setOk]=useState(false);const[d,setD]=useState<Awaited<ReturnType<typeof load>>>()
   const[open,setOpen]=useState('');const[msg,setMsg]=useState('');const[busy,setBusy]=useState(false)
-  const refresh=()=>load().then(setD,e=>setMsg(e.message))
-  const check=async()=>{
-    try{
-      const{data}=await db.rpc('is_admin')
-      setOk(!!data)
-      if(data)await refresh()
-      return!!data
-    }catch{return false}
+  const refresh=async()=>{try{setD(await load());return true}catch{setMsg('Не удалось загрузить меню. Нажмите «Повторить»');return false}}
+  // две попытки; false = прав нет, ошибка = сеть не ответила
+  async function isAdmin(){
+    for(let i=0;;i++){
+      const{data,error}=await db.rpc('is_admin')
+      if(!error)return!!data
+      if(i>=1)throw error
+    }
   }
-  useEffect(()=>{void check()},[])
+  const enter=async()=>{setOk(true);if(await refresh())setMsg('')}
+  useEffect(()=>{void(async()=>{
+    try{
+      const{data}=await db.auth.getSession()
+      if(data.session&&await isAdmin())await enter()
+    }catch{setMsg('Сеть не отвечает. Обновите страницу')}
+  })()},[])
   async function login(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();if(busy)return;setBusy(true);setMsg('Входим…')
+    e.preventDefault();if(busy)return
+    const f=new FormData(e.currentTarget)
+    setBusy(true);setMsg('Входим…')
     try{
-      const f=new FormData(e.currentTarget)
-      const email=String(f.get('e')||'').trim()
-      const password=String(f.get('p')||'')
-      const{error}=await db.auth.signInWithPassword({email,password})
-      if(error){setMsg('Неверная почта или пароль');return}
+      const{error}=await db.auth.signInWithPassword({email:String(f.get('e')||'').trim(),password:String(f.get('p')||'')})
+      if(error){setMsg(error.status===400?'Неверная почта или пароль':'Сеть не отвечает, попробуйте ещё раз');return}
       setMsg('Загружаем меню…')
-      if(!await check())setMsg('У этого аккаунта нет прав администратора')
-      else setMsg('')
-    }catch{
-      setMsg('Сеть долго отвечает, попробуйте ещё раз')
-    }finally{setBusy(false)}
+      let admin:boolean
+      // вход уже сохранён, поэтому при зависшей сети делаем за вас то же, что F5
+      try{admin=await isAdmin()}catch{location.reload();return}
+      if(admin)await enter();else setMsg('У этого аккаунта нет прав администратора')
+    }catch{setMsg('Сеть не отвечает, попробуйте ещё раз')}
+    finally{setBusy(false)}
   }
-  async function run(q:PromiseLike<{error:{message:string}|null}>){const{error}=await q;setMsg(error?'Не сохранено: '+error.message:'Сохранено');await refresh()}
+  async function run(q:PromiseLike<{error:{message:string}|null}>){const{error}=await q;const text=error?'Не сохранено: '+error.message:'Сохранено';setMsg(text);await refresh()}
   async function move(t:string,list:Row[],i:number,s:number){
     const a=[...list];if(!a[i+s])return;[a[i],a[i+s]]=[a[i+s],a[i]]
     for(const[n,r]of a.entries()){const{error}=await db.from(t).update({sort:n}).eq('id',r.id);if(error){setMsg(error.message);break}}
@@ -36,7 +42,13 @@ export default function Admin(){
   }
   if(!ok)return <form onSubmit={login} className="mx-auto grid max-w-sm gap-3 p-6"><h1 className="text-3xl">Вход для администратора</h1>
     <input name="e" type="email" required placeholder="Почта" className="f"/><input name="p" type="password" required placeholder="Пароль" className="f"/><button disabled={busy} className="b disabled:opacity-40">{busy?'Входим…':'Войти'}</button><p>{msg}</p></form>
-  if(!d)return <p className="p-6">{msg||'Загрузка…'}</p>
+  if(!d)return <div className="p-6"><p>{msg||'Загрузка…'}</p><button className="b mt-3" onClick={()=>{setMsg('');void refresh()}}>Повторить</button></div>
+  function exportMenu(){
+    const cats=d!.cats.filter(c=>!c.hidden).map(c=>({...c,products:c.products.filter(p=>!p.hidden)}))
+    const a=document.createElement('a')
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({venue:d!.venue,cats})],{type:'application/json'}))
+    a.download='menu.json';a.click()
+  }
   function item({t,r,list,i,extra,k}:{k:string;t:'categories'|'products';r?:Row;list:Row[];i:number;extra?:object}){
     async function save(e:FormEvent<HTMLFormElement>){
       e.preventDefault();const form=e.currentTarget,f=new FormData(form),btn=(e.nativeEvent as SubmitEvent).submitter as HTMLButtonElement;btn.disabled=true
@@ -64,7 +76,7 @@ export default function Admin(){
         {r?.image?<div className="grid gap-2"><p>Сейчас стоит это фото:</p><img src={r.image} alt="" className="h-32 w-full rounded-lg object-cover"/>
           <button type="button" className="b" onClick={()=>confirm('Удалить фото?')&&run(db.from(t).update({image:null}).eq('id',r.id))}>Удалить фото</button></div>:<p>Своего фото нет</p>}
         <label>{r?.image?'Заменить фото':'Добавить фото'} <input name="file" type="file" accept="image/*" className="f"/></label>
-        <label><input type="checkbox" defaultChecked={r?.hidden}/> Скрыть из меню</label>
+        <label><input name="hidden" type="checkbox" defaultChecked={r?.hidden}/> Скрыть из меню</label>
         <button className="b disabled:opacity-40">Сохранить</button>
         {r&&<div className="flex flex-wrap gap-2"><button type="button" className="b" onClick={()=>move(t,list,i,-1)}>Выше</button><button type="button" className="b" onClick={()=>move(t,list,i,1)}>Ниже</button>
           <button type="button" className="b" onClick={()=>confirm(`Удалить «${r.name}»${t==='categories'?' вместе с блюдами':''}?`)&&run(db.from(t).delete().eq('id',r.id))}>Удалить</button></div>}
@@ -74,6 +86,7 @@ export default function Admin(){
   const list:Row[]=cat?cat.products:d.cats
   return <main className="mx-auto grid max-w-xl gap-3 p-4">
     <div className="flex justify-between"><a href="#/" className="b">Открыть меню</a><button className="b" onClick={async()=>{await db.auth.signOut();setOk(false)}}>Выйти</button></div>
+    <button className="b" onClick={exportMenu}>Скачать menu.json (быстрый первый запуск)</button>
     <p role="status" className="text-[#A77A3C]">{msg}</p>
     <select className="f" value={open} onChange={e=>setOpen(e.target.value)}><option value="">Все категории</option>{d.cats.map(c=><option key={c.id} value={c.id}>Блюда: {c.name}</option>)}</select>
     {list.map((r,i)=>item({k:r.id,t:cat?'products':'categories',r,list,i}))}

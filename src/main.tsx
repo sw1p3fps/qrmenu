@@ -1,8 +1,12 @@
 import {createRoot} from 'react-dom/client'
 import {useEffect,useState} from 'react'
-import {load,getCached,Cat,Data} from './db'
+import {load,getCached,getSnapshot,Data} from './db'
 import Admin from './Admin'
 import './style.css'
+// соединение с Supabase и запрос меню начинаются сразу, не дожидаясь отрисовки
+document.head.append(Object.assign(document.createElement('link'),{rel:'preconnect',href:import.meta.env.VITE_SUPABASE_URL,crossOrigin:'anonymous'}))
+let early:Promise<Data>|null=location.hash==='#/admin'?null:load()
+early?.catch(()=>{})
 const Pic=({src,className=''}:{src:string|null;className?:string})=>src
   ?<img src={src} alt="" loading="lazy" onLoad={e=>e.currentTarget.classList.add('on')} onError={e=>e.currentTarget.style.display='none'} className={'ph h-full w-full object-cover '+className}/>:null
 const Head=({name,address}:{name:string;address:string})=>
@@ -12,7 +16,14 @@ const Head=({name,address}:{name:string;address:string})=>
   </header>
 function Menu({id}:{id:string}){
   const[d,setD]=useState<Data|undefined>(getCached);const[err,setErr]=useState(false)
-  const get=()=>{setErr(false);load().then(setD,()=>{if(!getCached())setErr(true)})}
+  const get=()=>{
+    setErr(false)
+    const req=early||load();early=null
+    let fresh=false
+    // кэш уже на экране; если его нет, показываем копию с домена, пока идёт запрос
+    if(!getCached())getSnapshot().then(s=>{if(s&&!fresh){setD(s);setErr(false)}})
+    req.then(x=>{fresh=true;setD(x)},()=>setErr(true))
+  }
   useEffect(()=>{get()},[])
   useEffect(()=>{window.scrollTo(0,0)},[id])
   if(err&&!d)return <p className="p-10 text-center">Меню не загрузилось. <button className="b" onClick={get}>Повторить</button></p>
