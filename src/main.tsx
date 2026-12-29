@@ -1,9 +1,8 @@
 import {createRoot} from 'react-dom/client'
 import {useEffect,useState} from 'react'
-import {load,Cat} from './db'
+import {load,getCached,Cat,Data} from './db'
 import Admin from './Admin'
 import './style.css'
-type Data=Awaited<ReturnType<typeof load>>
 const Pic=({src,className=''}:{src:string|null;className?:string})=>src
   ?<img src={src} alt="" loading="lazy" onLoad={e=>e.currentTarget.classList.add('on')} onError={e=>e.currentTarget.style.display='none'} className={'ph h-full w-full object-cover '+className}/>:null
 const Head=({name,address}:{name:string;address:string})=>
@@ -12,11 +11,11 @@ const Head=({name,address}:{name:string;address:string})=>
     <p className="text-right text-[10px] leading-4 text-[#96918A]"><span className="tracking-[.3em] text-[#B18A55]">DIGITAL MENU</span><br/>{address}</p>
   </header>
 function Menu({id}:{id:string}){
-  const[d,setD]=useState<Data>();const[err,setErr]=useState(false)
-  const get=()=>{setErr(false);load().then(setD,()=>setErr(true))}
+  const[d,setD]=useState<Data|undefined>(getCached);const[err,setErr]=useState(false)
+  const get=()=>{setErr(false);load().then(setD,()=>{if(!getCached())setErr(true)})}
   useEffect(()=>{get()},[])
-useEffect(()=>{window.scrollTo(0,0)},[id])
-  if(err)return <p className="p-10 text-center">Меню не загрузилось. <button className="b" onClick={get}>Повторить</button></p>
+  useEffect(()=>{window.scrollTo(0,0)},[id])
+  if(err&&!d)return <p className="p-10 text-center">Меню не загрузилось. <button className="b" onClick={get}>Повторить</button></p>
   if(!d)return <p className="animate-pulse p-24 text-center tracking-[.4em] text-[#B18A55]">HOOKAH LAND</p>
   const cats=d.cats.filter(c=>!c.hidden),cat=cats.find(c=>c.id===id)
   if(cat){const items=cat.products.filter(p=>!p.hidden);return <main key={id} className="in mx-auto max-w-3xl pb-16">
