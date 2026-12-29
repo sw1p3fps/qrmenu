@@ -51,6 +51,7 @@ export default function Admin() {
   const refresh = async (): Promise<boolean> => {
     try {
       setD(await load())
+      setMsg('')
       return true
     } catch (error) {
       setMsg(errorText(error, 'Не удалось загрузить меню'))
@@ -106,7 +107,10 @@ export default function Admin() {
         setOk(true)
         setMsg('Загружаем меню…')
         const menu = await load()
-        if (active) setD(menu)
+        if (active) {
+          setD(menu)
+          setMsg('')
+        }
       } catch (error) {
         if (active) setMsg(errorText(error, 'Не удалось восстановить вход'))
       }
