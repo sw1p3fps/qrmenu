@@ -1,5 +1,15 @@
 import {FormEvent,useEffect,useState} from 'react'
 import {db,load,Cat,Row} from './db'
+// уменьшает фото до 1280px и пересохраняет в JPEG, чтобы загрузка не обрывалась
+async function shrink(file:File):Promise<Blob>{
+  try{
+    const img=await createImageBitmap(file),k=Math.min(1,1280/Math.max(img.width,img.height))
+    const c=document.createElement('canvas');c.width=Math.round(img.width*k);c.height=Math.round(img.height*k)
+    const x=c.getContext('2d')!;x.fillStyle='#fff';x.fillRect(0,0,c.width,c.height);x.drawImage(img,0,0,c.width,c.height)
+    const out=await new Promise<Blob|null>(r=>c.toBlob(r,'image/jpeg',.78))
+    return out&&out.size<file.size?out:file
+  }catch{return file}
+}
 export default function Admin(){
   const[ok,setOk]=useState(false);const[d,setD]=useState<Awaited<ReturnType<typeof load>>>()
   const[open,setOpen]=useState('');const[msg,setMsg]=useState('');const[busy,setBusy]=useState(false)
@@ -57,14 +67,20 @@ export default function Admin(){
       else Object.assign(v,{description:f.get('description')||null,volume:f.get('volume')||null,price:f.get('price')?Number(f.get('price')):null})
       const file=f.get('file') as File
       if(file.size){
-        const path=`${d!.venue.id}/${Date.now()+'-'+Math.random().toString(36).slice(2)}.${file.name.split('.').pop()}`
-        const up=await db.storage.from('menu').upload(path,file)
-        if(up.error){btn.disabled=false;return setMsg('Фото не загрузилось: '+up.error.message)}
+        btn.textContent='Загружаем фото…'
+        const photo=await shrink(file),ext=photo===file?file.name.split('.').pop():'jpg'
+        const path=`${d!.venue.id}/${Date.now()+'-'+Math.random().toString(36).slice(2)}.${ext}`
+        const up=await db.storage.from('menu').upload(path,photo,{contentType:photo.type})
+        if(up.error){
+          btn.disabled=false;btn.textContent='Сохранить'
+          const text=`Фото не загрузилось (${Math.round(photo.size/1024)} КБ): ${up.error.message}`
+          alert(text);return setMsg(text)
+        }
         v.image=db.storage.from('menu').getPublicUrl(path).data.publicUrl
         await db.from('images').insert({venue_id:d!.venue.id,path,url:v.image})
       }
       await run(r?db.from(t).update(v).eq('id',r.id):db.from(t).insert({...v,...extra,sort:list.length}))
-      btn.disabled=false
+      btn.disabled=false;btn.textContent='Сохранить'
     }
     return <details key={k} className="rounded-lg bg-[#1C1C1C] p-3"><summary className="py-2">{r?r.name+(r.hidden?' (скрыто)':''):t==='products'?'+ Добавить блюдо':'+ Добавить категорию'}</summary>
       <form onSubmit={save} className="grid gap-2">
