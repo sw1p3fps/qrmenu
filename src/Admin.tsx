@@ -2,14 +2,31 @@ import {FormEvent,useEffect,useState} from 'react'
 import {db,load,Cat,Row} from './db'
 export default function Admin(){
   const[ok,setOk]=useState(false);const[d,setD]=useState<Awaited<ReturnType<typeof load>>>()
-  const[open,setOpen]=useState('');const[msg,setMsg]=useState('')
+  const[open,setOpen]=useState('');const[msg,setMsg]=useState('');const[busy,setBusy]=useState(false)
   const refresh=()=>load().then(setD,e=>setMsg(e.message))
-  const check=async()=>{const{data}=await db.rpc('is_admin');setOk(!!data);if(data)refresh();return!!data}
-  useEffect(()=>{check()},[])
+  const check=async()=>{
+    try{
+      const{data}=await db.rpc('is_admin')
+      setOk(!!data)
+      if(data)await refresh()
+      return!!data
+    }catch{return false}
+  }
+  useEffect(()=>{void check()},[])
   async function login(e:FormEvent<HTMLFormElement>){
-    e.preventDefault();const f=new FormData(e.currentTarget)
-    const{error}=await db.auth.signInWithPassword({email:String(f.get('e')),password:String(f.get('p'))})
-    if(error)setMsg('Неверная почта или пароль');else if(!await check())setMsg('У этого аккаунта нет прав администратора')
+    e.preventDefault();if(busy)return;setBusy(true);setMsg('Входим…')
+    try{
+      const f=new FormData(e.currentTarget)
+      const email=String(f.get('e')||'').trim()
+      const password=String(f.get('p')||'')
+      const{error}=await db.auth.signInWithPassword({email,password})
+      if(error){setMsg('Неверная почта или пароль');return}
+      setMsg('Загружаем меню…')
+      if(!await check())setMsg('У этого аккаунта нет прав администратора')
+      else setMsg('')
+    }catch{
+      setMsg('Сеть долго отвечает, попробуйте ещё раз')
+    }finally{setBusy(false)}
   }
   async function run(q:PromiseLike<{error:{message:string}|null}>){const{error}=await q;setMsg(error?'Не сохранено: '+error.message:'Сохранено');await refresh()}
   async function move(t:string,list:Row[],i:number,s:number){
@@ -18,7 +35,7 @@ export default function Admin(){
     refresh()
   }
   if(!ok)return <form onSubmit={login} className="mx-auto grid max-w-sm gap-3 p-6"><h1 className="text-3xl">Вход для администратора</h1>
-    <input name="e" type="email" required placeholder="Почта" className="f"/><input name="p" type="password" required placeholder="Пароль" className="f"/><button className="b">Войти</button><p>{msg}</p></form>
+    <input name="e" type="email" required placeholder="Почта" className="f"/><input name="p" type="password" required placeholder="Пароль" className="f"/><button disabled={busy} className="b disabled:opacity-40">{busy?'Входим…':'Войти'}</button><p>{msg}</p></form>
   if(!d)return <p className="p-6">{msg||'Загрузка…'}</p>
   function item({t,r,list,i,extra,k}:{k:string;t:'categories'|'products';r?:Row;list:Row[];i:number;extra?:object}){
     async function save(e:FormEvent<HTMLFormElement>){
@@ -47,7 +64,7 @@ export default function Admin(){
         {r?.image?<div className="grid gap-2"><p>Сейчас стоит это фото:</p><img src={r.image} alt="" className="h-32 w-full rounded-lg object-cover"/>
           <button type="button" className="b" onClick={()=>confirm('Удалить фото?')&&run(db.from(t).update({image:null}).eq('id',r.id))}>Удалить фото</button></div>:<p>Своего фото нет</p>}
         <label>{r?.image?'Заменить фото':'Добавить фото'} <input name="file" type="file" accept="image/*" className="f"/></label>
-        <label><input name="hidden" type="checkbox" defaultChecked={r?.hidden}/> Скрыть из меню</label>
+        <label><input type="checkbox" defaultChecked={r?.hidden}/> Скрыть из меню</label>
         <button className="b disabled:opacity-40">Сохранить</button>
         {r&&<div className="flex flex-wrap gap-2"><button type="button" className="b" onClick={()=>move(t,list,i,-1)}>Выше</button><button type="button" className="b" onClick={()=>move(t,list,i,1)}>Ниже</button>
           <button type="button" className="b" onClick={()=>confirm(`Удалить «${r.name}»${t==='categories'?' вместе с блюдами':''}?`)&&run(db.from(t).delete().eq('id',r.id))}>Удалить</button></div>}
