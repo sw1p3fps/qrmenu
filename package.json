@@ -1,3 +1,3 @@
-{"name":"hookah-land-menu","private":true,"type":"module","scripts":{"dev":"vite","build":"tsc && vite build"},
+{"name":"hookah-land-menu","private":true,"type":"module","scripts":{"predev":"node photos.mjs","prebuild":"node photos.mjs","dev":"vite","build":"tsc && vite build"},
 "dependencies":{"@supabase/supabase-js":"^2","react":"^18","react-dom":"^18"},
 "devDependencies":{"@tailwindcss/vite":"^4","tailwindcss":"^4","vite":"^6","typescript":"^5","@types/react":"^18","@types/react-dom":"^18"}}

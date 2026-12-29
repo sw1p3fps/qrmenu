@@ -5,9 +5,7 @@ export default function Admin(){
   const[open,setOpen]=useState('');const[msg,setMsg]=useState('')
   const refresh=()=>load().then(setD,e=>setMsg(e.message))
   const check=async()=>{const{data}=await db.rpc('is_admin');setOk(!!data);if(data)refresh();return!!data}
-  useEffect(() => {
-  void check()
-}, [])
+  useEffect(()=>{check()},[])
   async function login(e:FormEvent<HTMLFormElement>){
     e.preventDefault();const f=new FormData(e.currentTarget)
     const{error}=await db.auth.signInWithPassword({email:String(f.get('e')),password:String(f.get('p'))})
@@ -30,7 +28,7 @@ export default function Admin(){
       else Object.assign(v,{description:f.get('description')||null,volume:f.get('volume')||null,price:f.get('price')?Number(f.get('price')):null})
       const file=f.get('file') as File
       if(file.size){
-        const path=`${d!.venue.id}/${crypto.randomUUID()}.${file.name.split('.').pop()}`
+        const path=`${d!.venue.id}/${Date.now()+'-'+Math.random().toString(36).slice(2)}.${file.name.split('.').pop()}`
         const up=await db.storage.from('menu').upload(path,file)
         if(up.error){btn.disabled=false;return setMsg('Фото не загрузилось: '+up.error.message)}
         v.image=db.storage.from('menu').getPublicUrl(path).data.publicUrl

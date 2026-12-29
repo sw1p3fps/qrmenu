@@ -20,3 +20,5 @@ insert into categories(venue_id,name,sort,image) select v.id,x.n,x.i-1,case x.n 
 from venues v,unnest(array['Кальяны','Добавки к кальяну','Напитки','Пиво','Авторский чай','Чай','Китайский чай','Коктейли','Лимонады','Римская пицца','Салаты','Десерты','Шашлыки']) with ordinality x(n,i);
 update categories set note=E'Дополнительные условия:\n1–4 кальяна\n5–6 — два кальяна\n7–9 — три кальяна' where name='Кальяны';
 insert into products(category_id,name,price,sort) select c.id,x.n,x.p,x.s from categories c,(values('Классический',2000,0),('Эксклюзив',2300,1),('Парфюм / Лимит',2500,2),('Хука сигара',3000,3)) x(n,p,s) where c.name='Кальяны';
+grant select on venues,categories,products to anon;
+grant all on venues,categories,products,images,admins to authenticated;

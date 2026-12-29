@@ -91,3 +91,15 @@ select c.id,x.n,x.p,x.w,x.d,x.i,x.s from (values
 ('Правила заведения','Порча телевизора',null::int,null,'60 000–80 000 ₽',null,19)
 ) x(c,n,p,w,d,i,s) join categories c on c.name=x.c and c.venue_id=(select id from venues where slug='hookah-land');
 commit;
+-- фото категорий (загруженные через админку не заменяются)
+update categories set image='/img/c/hookah.jpg' where name='Кальяны' and image is null;
+update categories set image='/img/c/extra.jpg' where name='Добавки к кальяну' and image is null;
+update categories set image='/img/c/drinks.jpg' where name='Напитки' and image is null;
+update categories set image='/img/c/beer.jpg' where name='Пиво' and image is null;
+update categories set image='/img/c/author.jpg' where name='Авторский чай' and image is null;
+update categories set image='/img/c/tea.jpg' where name='Чай' and image is null;
+update categories set image='/img/c/china.jpg' where name='Китайский чай' and image is null;
+update categories set image='/img/c/cocktail.jpg' where name='Коктейли' and image is null;
+update categories set image='/img/c/lemonade.jpg' where name='Лимонады' and image is null;
+update categories set image='/img/c/dessert.jpg' where name='Десерты' and image is null;
+update categories set image='/img/c/rules.jpg' where name='Правила заведения' and image is null;

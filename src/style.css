@@ -1,8 +1,13 @@
 @import "tailwindcss";
-body{background:#090909;color:#F5F1EA;font-family:Manrope,sans-serif}
-h1,h2{font-family:'Cormorant Garamond',serif}
-.in{animation:in .35s ease both}@keyframes in{from{opacity:0;transform:translateY(8px)}}
-.f{width:100%;background:#151515;border:1px solid #333;border-radius:8px;padding:12px}
-.b{border:1px solid #A77A3C;border-radius:8px;padding:10px 14px;min-height:44px}
-.b:active,.card:active{transform:scale(.97)}
-@media(prefers-reduced-motion:reduce){*{animation:none!important}}
+body{background:#080808;color:#F3EFE8;font-family:Manrope,sans-serif;-webkit-tap-highlight-color:transparent}
+h1,h2{font-family:'Cormorant Garamond',serif;font-weight:600;overflow-wrap:anywhere}
+.shade{background:linear-gradient(to top,#080808f2,#08080866 45%,#0808081a)}
+.ph{opacity:0;transition:opacity .6s,transform .8s}.ph.on{opacity:1}
+.zoom{animation:zoom 2.4s ease both}@keyframes zoom{from{scale:1.08}}
+.in,.rise>*{animation:in .5s ease both}.rise>:nth-child(2){animation-delay:.15s}.rise>:nth-child(3){animation-delay:.3s}
+@keyframes in{from{opacity:0;translate:0 14px}}
+@supports(animation-timeline:view()){.rv{animation:in linear both;animation-timeline:view();animation-range:entry 0% entry 35%}}
+.card{transition:scale .2s}.card:active,.b:active{scale:.97}
+.f{width:100%;background:#121212;border:1px solid #333;border-radius:10px;padding:12px}
+.b{border:1px solid #B18A55;border-radius:999px;padding:10px 18px;min-height:44px}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
