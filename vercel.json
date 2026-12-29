@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/rest/v1/:path*",
+      "destination": "https://rbkmrrljmhpbtzinwjyo.supabase.co/rest/v1/:path*"
+    },
+    {
+      "source": "/auth/v1/:path*",
+      "destination": "https://rbkmrrljmhpbtzinwjyo.supabase.co/auth/v1/:path*"
+    },
+    {
+      "source": "/storage/v1/:path*",
+      "destination": "https://rbkmrrljmhpbtzinwjyo.supabase.co/storage/v1/:path*"
+    }
+  ]
+}
