@@ -44,7 +44,9 @@ export default function Admin(){
           <textarea name="description" defaultValue={r?.description??''} placeholder="Описание, вкусы" className="f"/>
           <input name="volume" defaultValue={r?.volume??''} placeholder="Объём или вес" className="f"/>
           <input name="price" type="number" min="0" defaultValue={r?.price??''} placeholder="Цена, ₽" className="f"/></>}
-        <label>Фото <input name="file" type="file" accept="image/*" className="f"/></label>
+        {r?.image?<div className="grid gap-2"><p>Сейчас стоит это фото:</p><img src={r.image} alt="" className="h-32 w-full rounded-lg object-cover"/>
+          <button type="button" className="b" onClick={()=>confirm('Удалить фото?')&&run(db.from(t).update({image:null}).eq('id',r.id))}>Удалить фото</button></div>:<p>Своего фото нет</p>}
+        <label>{r?.image?'Заменить фото':'Добавить фото'} <input name="file" type="file" accept="image/*" className="f"/></label>
         <label><input name="hidden" type="checkbox" defaultChecked={r?.hidden}/> Скрыть из меню</label>
         <button className="b disabled:opacity-40">Сохранить</button>
         {r&&<div className="flex flex-wrap gap-2"><button type="button" className="b" onClick={()=>move(t,list,i,-1)}>Выше</button><button type="button" className="b" onClick={()=>move(t,list,i,1)}>Ниже</button>
