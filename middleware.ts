@@ -24,17 +24,34 @@ export default async function middleware(request: Request) {
   targetUrl.pathname = url.pathname;
   targetUrl.search = url.search;
 
-  const headers = new Headers(request.headers);
-  headers.delete('host');
-  headers.delete('x-forwarded-host');
-  headers.delete('x-forwarded-proto');
-  headers.delete('x-vercel-id');
+  const headers = new Headers();
+  const allowedHeaders = [
+    'accept',
+    'accept-language',
+    'accept-profile',
+    'apikey',
+    'authorization',
+    'content-profile',
+    'content-type',
+    'prefer',
+    'range',
+    'x-client-info',
+    'x-supabase-api-version',
+  ];
+
+  for (const key of allowedHeaders) {
+    const val = request.headers.get(key);
+    if (val) headers.set(key, val);
+  }
 
   try {
+    const hasBody = request.method !== 'GET' && request.method !== 'HEAD';
+    const body = hasBody ? await request.arrayBuffer() : undefined;
+
     const response = await fetch(targetUrl.toString(), {
       method: request.method,
       headers,
-      body: request.method !== 'GET' && request.method !== 'HEAD' ? request.body : undefined,
+      body,
       redirect: 'follow',
     });
 
