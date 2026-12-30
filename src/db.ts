@@ -12,11 +12,18 @@ const DIRECT_SUPABASE_ORIGIN = new URL(DIRECT_SUPABASE_URL).origin
 // Сохраняет тот же localStorage-ключ авторизации, что использовался до прокси.
 const AUTH_STORAGE_KEY = `sb-${new URL(DIRECT_SUPABASE_ORIGIN).hostname.split('.')[0]}-auth-token`
 
-async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Response> {
+async function fetchWithTimeout(
+  url: string,
+  method: string,
+  headers: Headers,
+  bodyBuffer: ArrayBuffer | null,
+  callerSignal: AbortSignal,
+  timeoutMs: number,
+): Promise<Response> {
   const controller = new AbortController()
-  const abortFromCaller = () => controller.abort(request.signal.reason)
-  if (request.signal.aborted) abortFromCaller()
-  else request.signal.addEventListener('abort', abortFromCaller, { once: true })
+  const abortFromCaller = () => controller.abort(callerSignal.reason)
+  if (callerSignal.aborted) abortFromCaller()
+  else callerSignal.addEventListener('abort', abortFromCaller, { once: true })
 
   const timer = setTimeout(
     () => controller.abort(new DOMException('Время ожидания запроса истекло', 'TimeoutError')),
@@ -24,42 +31,66 @@ async function fetchWithTimeout(request: Request, timeoutMs: number): Promise<Re
   )
 
   try {
-    const response = await fetch(new Request(request, { signal: controller.signal }))
-    const method = request.method.toUpperCase()
-    const body = method === 'HEAD' || [204, 205, 304].includes(response.status)
+    const response = await fetch(url, {
+      method,
+      headers,
+      body: bodyBuffer && method !== 'GET' && method !== 'HEAD' ? bodyBuffer : undefined,
+      signal: controller.signal,
+    })
+
+    const responseBody = method === 'HEAD' || [204, 205, 304].includes(response.status)
       ? null
       : await response.arrayBuffer()
 
-    return new Response(body, {
+    return new Response(responseBody, {
       status: response.status,
       statusText: response.statusText,
       headers: response.headers,
     })
   } finally {
     clearTimeout(timer)
-    request.signal.removeEventListener('abort', abortFromCaller)
+    callerSignal.removeEventListener('abort', abortFromCaller)
   }
 }
 
 async function safeFetch(input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> {
   const original = new Request(input, init)
-  const backup = original.clone()
+  const method = original.method.toUpperCase()
   const pathname = new URL(original.url).pathname
   const timeoutMs = pathname.startsWith('/storage/v1/') ? 60_000 : 15_000
 
-  try {
-    return await fetchWithTimeout(original, pathname.startsWith('/storage/v1/') ? 60_000 : 5_000)
-  } catch (proxyError) {
-    if (backup.signal.aborted) throw proxyError
+  const bodyBuffer = method !== 'GET' && method !== 'HEAD'
+    ? await original.arrayBuffer()
+    : null
 
-    const directUrl = new URL(backup.url)
+  try {
+    return await fetchWithTimeout(
+      original.url,
+      method,
+      original.headers,
+      bodyBuffer,
+      original.signal,
+      pathname.startsWith('/storage/v1/') ? 60_000 : 5_000,
+    )
+  } catch (proxyError) {
+    if (original.signal.aborted) throw proxyError
+
+    const directUrl = new URL(original.url)
     const directOrigin = new URL(DIRECT_SUPABASE_ORIGIN)
     directUrl.protocol = directOrigin.protocol
     directUrl.host = directOrigin.host
 
-    return await fetchWithTimeout(new Request(directUrl.toString(), backup), timeoutMs)
+    return await fetchWithTimeout(
+      directUrl.toString(),
+      method,
+      original.headers,
+      bodyBuffer,
+      original.signal,
+      timeoutMs,
+    )
   }
 }
+
 
 export const db = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, {
   auth: { storageKey: AUTH_STORAGE_KEY },
